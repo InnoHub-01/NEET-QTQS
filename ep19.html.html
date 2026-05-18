@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html>
+<head>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<link rel="manifest" href="manifest.json">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta charset="UTF-8">
+<title>QuickThinking Series EPISODE 20</title>
+<meta name="theme-color" content="#22c55e">
+
+<style>
+body{
+  margin:0;
+  font-family:Arial;
+  background:#020617;
+  color:white;
+  text-align:center;
+}
+
+.container{
+  max-width:500px;
+  margin:auto;
+  padding:15px;
+}
+
+img{
+  width:100%;
+  border-radius:12px;
+}
+
+.option{
+  display:block;
+  margin:12px 0;
+  padding:16px;
+  font-size:18px;
+  border-radius:12px;
+  background:#1e293b;
+  cursor:pointer;
+}
+
+.option:active{
+  transform:scale(0.97);
+  background:#3949ab;
+}
+
+.timer{
+  height:6px;
+  background:red;
+  margin-top:12px;
+  transition:width 1s linear;
+}
+
+button{
+  width:100%;
+  padding:15px;
+  font-size:18px;
+  border:none;
+  border-radius:12px;
+  background:#22c55e;
+  color:white;
+  margin-top:20px;
+}
+</style>
+
+</head>
+
+<body>
+
+<div class="container">
+<div id="app"></div>
+</div>
+
+
+<script>
+
+// -------- SERVICE WORKER --------
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js')
+    .then(() => console.log("Service Worker Registered"));
+}
+
+// -------- INSTALL PROMPT --------
+let deferredPrompt;
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+
+  console.log("Install available");
+
+  let btn = document.getElementById("installBtn");
+  if(btn){
+    btn.style.display = "block";
+
+    btn.onclick = async () => {
+      deferredPrompt.prompt();
+
+      const choiceResult = await deferredPrompt.userChoice;
+
+      if (choiceResult.outcome === 'accepted') {
+        console.log('User accepted install');
+      } else {
+        console.log('User dismissed install');
+      }
+
+      deferredPrompt = null;
+    };
+  }
+});
+
+// -------- DATA --------
+const slides = [
+{ img:"Slide2.png", answer:0 },
+{ img:"Slide3.png", answer:1 },
+{ img:"Slide4.png", answer:2 },
+{ img:"Slide5.png", answer:2 },
+{ img:"Slide6.png", answer:2 }
+];
+
+const explanations = [
+"Slide8.png",
+"Slide9.png",
+"Slide10.png",
+"Slide11.png",
+"Slide12.png"
+];
+
+// -------- VARIABLES --------
+let timePerQuestion = [];
+let startTime = 0;
+let responseTimes = [];
+let i = 0;
+let score = 0;
+let userAnswers = new Array(slides.length).fill(null);
+let timer;
+let viewMode = "wrong";
+let totalAttempted = 0;
+let correctCount = 0;
+
+// -------- INTRO --------
+function showIntro(){
+document.getElementById("app").innerHTML = `
+<h1>NEET QTQS ⚡</h1>
+<p>Test your speed & accuracy</p>
+
+<button onclick="startQuiz()">Start Test</button>
+
+<br><br>
+
+<button id="installBtn" style="display:none; background:#f59e0b;">
+📲 Install App
+</button>
+`;
+
+// Attach install button AFTER rendering
+let btn = document.getElementById("installBtn");
+
+if(deferredPrompt && btn){
+  btn.style.display = "block";
+
+  btn.onclick = async () => {
+    deferredPrompt.prompt();
+    const choiceResult = await deferredPrompt.userChoice;
+    deferredPrompt = null;
+  };
+}
+}
+function startQuiz(){
+i = 0;
+score = 0;
+totalAttempted = 0;   // ✅ ADD THIS
+correctCount = 0;     // ✅ ADD THIS
+userAnswers.fill(null);
+showQuestion();
+}
+
+// -------- QUESTIONS --------
+function showQuestion(){
+
+if(i >= slides.length){
+showScore();
+return;
+}
+startTime = Date.now(); // ✅ ADD HERE
+
+
+let s = slides[i];
+
+document.getElementById("app").innerHTML = `
+<div><b>Q${i+1}/${slides.length}</b></div>
+
+<img src="${s.img}">
+
+<p style="color:#f87171; font-weight:bold;">
+⏱ You have only 7 seconds
+</p>
+
+<div class="option" onclick="select(0)">A</div>
+<div class="option" onclick="select(1)">B</div>
+<div class="option" onclick="select(2)">C</div>
+<div class="option" onclick="select(3)">D</div>
+
+<div class="timer" id="bar"></div>
+`;
+
+startTimer(7, nextQuestion);
+}
+
+// -------- SELECT --------
+function select(ans){
+if(userAnswers[i] !== null) return; // prevent double click
+
+let timeTaken = (Date.now() - startTime) / 1000; // seconds
+responseTimes[i] = timeTaken;
+
+userAnswers[i] = ans;
+
+let ops = document.getElementsByClassName("option");
+for(let o of ops) o.style.background="";
+ops[ans].style.background="#00c853";
+}
+// -------- TIMER --------
+function startTimer(duration, callback){
+
+let t = duration;
+let bar = document.getElementById("bar");
+bar.style.width = "100%";
+
+clearInterval(timer);
+
+timer = setInterval(()=>{
+t--;
+bar.style.width = (t/duration)*100 + "%";
+
+if(t <= 0){
+clearInterval(timer);
+callback();
+}
+},1000);
+}
+
+// -------- NEXT --------
+function nextQuestion(){
+let timeTaken = (Date.now() - startTime)/1000;
+
+timePerQuestion.push(timeTaken);
+
+if(userAnswers[i] === null){
+  responseTimes[i] = 7;
+}
+
+if(userAnswers[i] !== null){
+  totalAttempted++;
+
+  if(userAnswers[i] === slides[i].answer){
+    score += 4;
+    correctCount++;
+  } else {
+    score -= 1;
+  }
+}
+
+i++;
+showQuestion();
+}
+
+
+// -------- SCORE --------
+function showScore(){
+let msgColor = "";// ✅ ADD THIS
+
+let totalTime = responseTimes.reduce((a,b)=>a+(b||0),0);
+let avgTime = (totalTime / slides.length).toFixed(2);
+
+let accuracy = totalAttempted === 0 ? 0 : ((correctCount / totalAttempted) * 100).toFixed(1);
+if(accuracy < 40){
+  msgColor = "#ef4444"; // red
+}
+else if(accuracy < 70){
+  msgColor = "#facc15"; // yellow
+}
+else{
+  msgColor = "#22c55e"; // green
+}
+
+// -------- SPEED CATEGORY --------
+let speedLevel = "";
+
+if(avgTime <= 3){
+  speedLevel = "⚡ Lightning Fast";
+}
+else if(avgTime <= 5){
+  speedLevel = "🚀 Good Speed";
+}
+else{
+  speedLevel = "🐢 Too Slow";
+}
+
+// -------- PERFORMANCE --------
+let performance = "";
+
+if(accuracy >= 80){
+  performance = "🔥 Top Performer";
+}
+else if(accuracy >= 50){
+  performance = "👏 Average";
+}
+else{
+  performance = "💪 Needs Improvement";
+}
+// -------- MOTIVATION MESSAGE --------
+let motivation = "";
+
+if(accuracy < 40){
+  motivation = "💪 Don't worry & never give up";
+}
+else if(accuracy < 70){
+  motivation = "👍 You are doing good, keep practicing";
+}
+else if(accuracy < 95){
+  motivation = "🧠 You have worked very hard, you now have to work smarter too";
+}
+else{
+  motivation = "🏆 Excellent! Keep this consistency";
+}
+
+// -------- RENDER HTML --------
+document.getElementById("app").innerHTML = `
+<h1>Your Score: ${score}</h1>
+
+<div style="
+position:absolute;
+right:10px;
+top:50%;
+transform:translateY(-50%);
+font-size:40px;
+letter-spacing:2px;
+font-weight:bold;
+color:#f87171;
+text-align:right;
+">
+WAIT FOR<br>ANSWERS
+</div>
+
+<h2>Accuracy: ${accuracy}%</h2>
+<h2>Avg Time: ${avgTime}s</h2>
+
+<h3>${speedLevel}</h3>
+<h3>${performance}</h3>
+
+<div style="display:flex; align-items:center; margin-top:20px;">
+
+  <!-- LEFT SIDE MESSAGE -->
+  <div style="
+    width:40%;
+    text-align:left;
+    font-size:16px;
+    font-weight:bold;
+    color:${msgColor};
+    padding-right:10px;
+  ">
+    ${motivation}
+  </div>
+
+  <!-- RIGHT SIDE GRAPH -->
+  <div style="width:60%;">
+    <canvas id="myChart"></canvas>
+  </div>
+
+</div>
+
+<p>Attempted: ${totalAttempted} / ${slides.length}</p>
+<p>Correct: ${correctCount}</p>
+
+<h3>Do you want to:</h3>
+
+<label>
+<input type="radio" name="mode" checked onclick="viewMode='wrong'">
+Only my wrong answers
+</label><br><br>
+
+<label>
+<input type="radio" name="mode" onclick="viewMode='all'">
+View all answers
+</label>
+
+<div class="timer" id="bar"></div>
+<p>Auto-continue in 10 seconds...</p>
+`;
+// -------- DRAW GRAPH (OUTSIDE HTML) --------
+setTimeout(() => {
+
+let ctx = document.getElementById('myChart').getContext('2d');
+
+new Chart(ctx, {
+    type: 'line',
+    data: {
+        labels: timePerQuestion.map((_, i) => "Q" + (i+1)),
+        datasets: [{
+            label: 'Time (seconds)',
+            data: timePerQuestion,
+            fill: false,
+            tension: 0.3
+        }]
+    },
+    options: {
+        scales: {
+            y: {
+                beginAtZero: true
+            }
+        }
+    }
+});
+
+}, 100);
+
+// timer continue
+startTimer(10, showExplanations);
+}
+// -------- EXPLANATIONS --------
+let list = [];
+let expIndex = 0;
+
+function showExplanations(){
+
+list = [];
+
+if(viewMode === "all"){
+for(let j=0; j<slides.length; j++) list.push(j);
+}
+else{
+for(let j=0; j<slides.length; j++){
+if(userAnswers[j] !== slides[j].answer){
+list.push(j);
+}
+}
+}
+
+if(list.length === 0){
+document.getElementById("app").innerHTML = `
+<h2>🎉 All answers correct!</h2>
+<button onclick="location.reload()">Restart</button>
+`;
+return;
+}
+
+expIndex = 0;
+showNextExplanation();
+}
+
+function showNextExplanation(){
+
+if(expIndex >= list.length){
+document.getElementById("app").innerHTML = `
+<h2>End of Review ✅</h2>
+<button onclick="location.reload()">Restart</button>
+`;
+return;
+}
+
+let qIndex = list[expIndex];
+
+document.getElementById("app").innerHTML = `
+<img src="${explanations[qIndex]}">
+<div class="timer" id="bar"></div>
+`;
+
+startTimer(7, ()=>{
+expIndex++;
+showNextExplanation();
+});
+}
+
+// -------- INIT --------
+showIntro();
+
+</script>
+
+</body>
+</html>
